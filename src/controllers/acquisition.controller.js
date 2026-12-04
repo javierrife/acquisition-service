@@ -34,6 +34,30 @@ async function createSample(req, res) {
 
     } catch (error) {
 
+        // KUNNA no responde a tiempo → 504 Gateway Timeout
+        if (error.code === 'KUNNA_TIMEOUT') {
+
+            console.error(error.message);
+
+            return res.status(504).json({
+                message: error.message
+            });
+        }
+
+        // Error o respuesta inválida de KUNNA → 502 Bad Gateway
+        if (
+            error.code === 'KUNNA_BAD_STATUS' ||
+            error.code === 'KUNNA_INVALID_RESULT' ||
+            error.code === 'KUNNA_UNREACHABLE'
+        ) {
+
+            console.error(error.message);
+
+            return res.status(502).json({
+                message: error.message
+            });
+        }
+
         if (error.code === 'NOT_IMPLEMENTED') {
             return res.status(501).json({
                 message: error.message
