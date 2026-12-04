@@ -171,7 +171,7 @@ async function fetchKunna(start, end) {
     return await response.json();
 }
 
-// Transforma la respuesta de KUNNA en [{ date, consumption }, ...]
+// Transforma la respuesta de KUNNA en [{ timestamp, consumption }, ...]
 // ordenada del día más reciente al más antiguo
 function processMeasurements(data) {
 
@@ -187,19 +187,20 @@ function processMeasurements(data) {
 
     // Transformar los registros
     const measurements = records.map(record => ({
-        date: formatMadridDate(new Date(record.timestamp)),
+        timestamp: new Date(record.timestamp),
         consumption: record.value
     }));
 
     // Ordenar cronológicamente (más reciente primero);
-    // "YYYY-MM-DD" se puede comparar como texto
+    // restar dos Date da la diferencia en milisegundos
     measurements.sort(
-        (a, b) => b.date.localeCompare(a.date)
+        (a, b) => b.timestamp - a.timestamp
     );
 
-    // Validar que tenemos los tres días necesarios y que son números
+    // Validar que tenemos los tres días necesarios: fecha válida y consumo numérico
     const validas = measurements.filter(
-        m => Number.isFinite(m.consumption)
+        m => !Number.isNaN(m.timestamp.getTime()) &&
+            Number.isFinite(m.consumption)
     );
 
     if (validas.length < 3) {
@@ -237,7 +238,8 @@ function buildFeatures(measurements, predictionDate) {
     ];
 }
 
-async function getFeatures() {
+// Adquiere de KUNNA y prepara una muestra completa para guardarla
+async function acquireSample() {
 
     // TODO 1: Obtener los datos desde KUNNA.
     const timeRange = getTimeRange();
@@ -259,7 +261,10 @@ async function getFeatures() {
     // TODO 2: Procesar los datos recibidos.
     const measurements = processMeasurements(data);
 
-    console.log('KUNNA measurements:', measurements);
+    console.log(
+        'KUNNA measurements:',
+        measurements.map(m => `${formatMadridDate(m.timestamp)}: ${m.consumption}`)
+    );
 
     // TODO 3: Construir el vector de siete features.
     const features = buildFeatures(
@@ -269,12 +274,23 @@ async function getFeatures() {
 
     console.log('Features:', features);
 
-    // TODO 4: Devolver el vector.
-    return features;
+    // TODO 4: Devolver la muestra completa (datos para la persistencia)
+    return {
+        source: 'KUNNA',
+        deviceId: process.env.KUNNA_ALIAS,
+        magnitude: 'electricityfacility',
+        metric: 'kWh',
+        timeStart: timeRange.start,
+        timeEnd: timeRange.end,
+        predictionDate: timeRange.predictionDate,
+        measurements: measurements,
+        features: features,
+        featureCount: features.length
+    };
 }
 
 module.exports = {
-    getFeatures,
+    acquireSample,
     getTimeRange,
     processMeasurements,
     buildFeatures
